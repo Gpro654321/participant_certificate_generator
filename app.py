@@ -3,7 +3,6 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 import io
 import zipfile
-import re
 import os
 
 # ==========================================
@@ -23,7 +22,7 @@ def normalize_name(name_str):
     if not words:
         return ""
 
-    salutations = {"dr", "dr.", "DR","DR.", "mr", "mr.", "mrs", "mrs.", "ms", "ms.", "prof", "prof."}
+    salutations = {"dr", "dr.", "mr", "mr.", "mrs", "mrs.", "ms", "ms.", "prof", "prof."}
     first_word = words[0]
 
     # Check if the first word is a known salutation
@@ -37,12 +36,12 @@ def normalize_name(name_str):
         # No salutation, entire name is uppercase
         return " ".join(words).upper()
 
-def find_optimal_font_size(text, font_path, box_width, box_height):
+def find_optimal_font_size(text, font_path, box_width, box_height, max_allowed_size):
     """
     Uses binary search to find the maximum integer font size 
-    that fits within the specified bounding box.
+    that fits within the specified bounding box, capped at max_allowed_size.
     """
-    low, high = 1, 500  # 500 is a safe upper bound for standard certificates
+    low, high = 1, max_allowed_size  # The ceiling is dynamically set by the user
     optimal_size = 1
     
     # Create a dummy image just for measuring text size
@@ -67,7 +66,7 @@ def find_optimal_font_size(text, font_path, box_width, box_height):
             
     return optimal_size
 
-def process_certificate(template_bytes, name, font_path, coords, color_hex):
+def process_certificate(template_bytes, name, font_path, coords, color_hex, max_font_size):
     """
     Generates a single certificate image entirely in memory.
     """
@@ -76,8 +75,8 @@ def process_certificate(template_bytes, name, font_path, coords, color_hex):
     x1, y1, x2, y2 = coords
     box_w, box_h = x2 - x1, y2 - y1
 
-    # 1. Find optimal font size
-    size = find_optimal_font_size(name, font_path, box_w, box_h)
+    # 1. Find optimal font size with the user-defined maximum
+    size = find_optimal_font_size(name, font_path, box_w, box_h, max_font_size)
     font = ImageFont.truetype(font_path, size)
 
     # 2. Calculate text dimensions for perfect centering
@@ -122,7 +121,7 @@ with st.sidebar:
     # Dummy CSV data generated in memory
     sample_csv_data = "Name,Email\nDr. John Doe,johndoe@example.com\nJane Smith,janesmith@example.com"
     st.download_button(
-        label="📄 Download Sample CSV Template",
+        label="📄 Download Sample CSV",
         data=sample_csv_data,
         file_name="participant_list_template.csv",
         mime="text/csv",
@@ -138,6 +137,10 @@ with st.sidebar:
     coord_input = st.text_input("Bounding Box (x1, y1, x2, y2)", "1180, 570, 2000, 700", 
                                 help="Top-Left X, Top-Left Y, Bottom-Right X, Bottom-Right Y")
     font_color = st.color_picker("Pick Font Color", "#203672")
+    
+    # NEW: Slider to prevent short names from blowing up
+    max_size_input = st.slider("Max Font Size", min_value=40, max_value=300, value=120, 
+                               help="Prevents short names from becoming comically large while long names still shrink to fit.")
 
 # --- Main Workflow ---
 if template_file and csv_file and font_file:
@@ -179,10 +182,13 @@ if template_file and csv_file and font_file:
                     name=formatted_name, 
                     font_path=temp_font_path, 
                     coords=coords, 
-                    color_hex=font_color
+                    color_hex=font_color,
+                    max_font_size=max_size_input  # Pass slider value
                 )
+                
+                # Updated to use_container_width to remove the deprecation warning
                 st.image(preview_bytes, caption=f"Normalized Name Output: {formatted_name}", width='stretch')
-    
+
     # --- BATCH GENERATION FEATURE ---
     with col2:
         st.subheader("Batch Process")
@@ -208,7 +214,8 @@ if template_file and csv_file and font_file:
                         name=formatted_name, 
                         font_path=temp_font_path, 
                         coords=coords, 
-                        color_hex=font_color
+                        color_hex=font_color,
+                        max_font_size=max_size_input  # Pass slider value
                     )
                     
                     # 3. Write to ZIP
