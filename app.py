@@ -6,6 +6,7 @@ import zipfile
 import os
 import smtplib
 from email.message import EmailMessage
+import uuid
 
 # ==========================================
 # 1. CORE LOGIC & PROCESSING FUNCTIONS
@@ -115,6 +116,11 @@ AIMER CONSORTIUM
 # ==========================================
 
 st.set_page_config(page_title="Batch Certificate Generator", layout="wide")
+
+# Ensure every user session gets a unique ID to prevent file collisions
+if "session_id" not in st.session_state:
+    st.session_state["session_id"] = str(uuid.uuid4())[:8]
+
 st.title("🎓 Batch Certificate Generator")
 st.markdown("Upload your assets, define your parameters, and generate print-ready certificates in bulk.")
 
@@ -174,7 +180,9 @@ if template_file and csv_file and font_file:
         st.error("Invalid coordinates. Please provide exactly 4 comma-separated integers.")
         st.stop()
 
-    temp_font_path = "temp_uploaded_font.ttf"
+    # Assign a completely unique filename for the font file based on the user's session
+    temp_font_path = f"temp_font_{st.session_state['session_id']}.ttf"
+    
     with open(temp_font_path, "wb") as f:
         f.write(font_file.getvalue())
 
@@ -270,6 +278,7 @@ if template_file and csv_file and font_file:
                 type="primary"
             )
 
+    # Clean up the unique font file when processing/previewing is done
     if os.path.exists(temp_font_path):
         os.remove(temp_font_path)
 
